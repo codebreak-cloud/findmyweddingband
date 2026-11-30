@@ -270,7 +270,28 @@ function Q9Q10({ onAnswer }) {
   );
 }
 
-function LeadCapture({ onSubmit, results, path, venue, weddingDate, partnerName, partnerTaste }) {
+// Budget bands. `code` is the stable value sent with the lead for reporting by band; `label` is what the couple sees.
+// No CAPI values are assigned to these bands yet, and they do not feed band matching (Uptown Showdown logic unchanged).
+const BUDGET_OPTIONS = [
+  ['under-2000', 'Under \u00a32,000'],
+  ['2000-3999', '\u00a32,000 to \u00a33,999'],
+  ['4000-6999', '\u00a34,000 to \u00a36,999'],
+  ['7000-plus', '\u00a37,000+'],
+  ['not-sure', 'Not sure yet'],
+];
+
+function Q10Budget({ onAnswer }) {
+  const [sel, choose] = useAutoAdvance(onAnswer);
+  return (
+    <Question n={10} title="So we can match you with bands that fit, what's your rough budget for your wedding music?">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {BUDGET_OPTIONS.map(([v, l]) => <OptionCard key={v} label={l} selected={sel === v} onClick={() => choose(v)} />)}
+      </div>
+    </Question>
+  );
+}
+
+function LeadCapture({ onSubmit, results, path, venue, weddingDate, partnerName, partnerTaste, budget }) {
   const [name, setName] = React.useState('');
   const [email, setEmail] = React.useState('');
   const [phone, setPhone] = React.useState('');
@@ -296,6 +317,10 @@ function LeadCapture({ onSubmit, results, path, venue, weddingDate, partnerName,
       const tags = ['Quiz Lead'];
       let notes = `Quiz Path: ${path === 'all-day' ? 'All Day' : 'Evening Only'}\n\n`;
 
+      const budgetOption = BUDGET_OPTIONS.find(([v]) => v === budget);
+      const budgetLabel = budgetOption ? budgetOption[1] : '';
+      if (budgetLabel) notes += `Budget: ${budgetLabel}\n\n`;
+
       results.forEach(r => {
         const bandName = BANDS[r.result.winner].name;
         tags.push(`${bandName} Result`);
@@ -313,6 +338,8 @@ function LeadCapture({ onSubmit, results, path, venue, weddingDate, partnerName,
         partnerTaste,
         venue,
         weddingDate,
+        budget: budgetLabel,
+        budgetBand: budget || '',
         path,
         results,
         tags,
@@ -340,6 +367,7 @@ function LeadCapture({ onSubmit, results, path, venue, weddingDate, partnerName,
         venue,
         weddingDate,
         tags,
+        'Budget': budgetLabel,
         'Part Of Day': path === 'all-day' ? 'All Day' : (path === 'daytime' ? 'Daytime' : 'Evening'),
         'Daytime Act': dayResult ? BANDS[dayResult.result.winner].name : '',
         'Daytime Match Percentage': dayResult ? dayResult.result.pct : '',
@@ -1054,6 +1082,8 @@ function QuizApp({ backdrop }) {
   const [weddingDate, setWeddingDate] = React.useState('');
   const [partnerName, setPartnerName] = React.useState('');
   const [partnerTaste, setPartnerTaste] = React.useState('');
+  const [budget, setBudget] = React.useState(null);
+  const [venueSkipped, setVenueSkipped] = React.useState(false);
 
   function advance(nextStep, lit) {
     setStep(nextStep);
@@ -1078,9 +1108,10 @@ function QuizApp({ backdrop }) {
       {step === 'q5' && <Shell litCount={litCount} backdrop={backdrop} onBack={() => advance('q4', 3)}><Atmosphere n={5} path="evening" allDayRoute={path === 'all-day'} onAnswer={(b) => { setAtmoBand(b); advance('q6', litCount + 1); }} /></Shell>}
       {step === 'q6' && <Shell litCount={litCount} backdrop={backdrop} onBack={() => advance('q5', litCount - 1)}><SongPick n={6} path="evening" onAnswer={(picks) => afterEvening(scorePath(picks, EVENING_SONGS, atmoBand), picks)} /></Shell>}
       {step === 'q7' && <Shell litCount={6} backdrop={backdrop} onBack={() => advance('q6', litCount)}><TasteQuestion onAnswer={(data) => { setPartnerName(data.partnerName); setPartnerTaste(data.tasteSelection); advance('q8', 7); }} /></Shell>}
-      {step === 'q8' && <Shell litCount={7} backdrop={backdrop} onBack={() => advance('q7', 6)}><Q8 onAnswer={(v) => advance(v === 'none' ? 'q11' : 'q9', 8)} /></Shell>}
-      {step === 'q9' && <Shell litCount={8} backdrop={backdrop} onBack={() => advance('q8', 7)}><Q9Q10 onAnswer={(data) => { setVenue(data.venue); setWeddingDate(data.date); advance('q11', 10); }} /></Shell>}
-      {step === 'q11' && <Shell litCount={10} backdrop={backdrop} onBack={() => advance('q9', 8)}><LeadCapture onSubmit={() => advance('loading', 11)} results={results} path={path} venue={venue} weddingDate={weddingDate} partnerName={partnerName} partnerTaste={partnerTaste} /></Shell>}
+      {step === 'q8' && <Shell litCount={7} backdrop={backdrop} onBack={() => advance('q7', 6)}><Q8 onAnswer={(v) => { setVenueSkipped(v === 'none'); advance(v === 'none' ? 'q10' : 'q9', 8); }} /></Shell>}
+      {step === 'q9' && <Shell litCount={8} backdrop={backdrop} onBack={() => advance('q8', 7)}><Q9Q10 onAnswer={(data) => { setVenue(data.venue); setWeddingDate(data.date); advance('q10', 9); }} /></Shell>}
+      {step === 'q10' && <Shell litCount={9} backdrop={backdrop} onBack={() => venueSkipped ? advance('q8', 7) : advance('q9', 8)}><Q10Budget onAnswer={(v) => { setBudget(v); advance('q11', 10); }} /></Shell>}
+      {step === 'q11' && <Shell litCount={10} backdrop={backdrop} onBack={() => advance('q10', 9)}><LeadCapture onSubmit={() => advance('loading', 11)} results={results} path={path} venue={venue} weddingDate={weddingDate} partnerName={partnerName} partnerTaste={partnerTaste} budget={budget} /></Shell>}
       {step === 'loading' && <Shell hideChrome backdrop={backdrop}><Loading onDone={() => setStep('results')} /></Shell>}
       {step === 'results' && <Results results={results} backdrop={backdrop} />}
     </>
